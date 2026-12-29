@@ -44,6 +44,8 @@ class App:
         # set together once loading finished, replaced on every reload
         self.game = self.index = self.progress = self.advisor = None
         self.busy = False  # loading or scanning; one at a time
+        self.pending_reload: bool | None = None
+        self.loaded_source: tuple[str, str] | None = None
         self.hotkey: Hotkey | None = None
         self.last_scan = None  # (screenshot, detections, advice), for debug saves
 
@@ -125,6 +127,8 @@ class App:
             self._start_hotkey()
         if any(old[k] != self.settings[k] for k in ("mode", "tracker_token")):
             self._load(force=False)  # other prices or other progress
+        elif self.busy and old != self.settings:
+            self._load(force=False)
         elif self.game:
             self.advisor = advisor.Advisor(self.game, self.progress, self.settings)
             self.status.set("Settings saved.")
@@ -155,23 +159,30 @@ class App:
         icons, which takes a while; later loads only refresh prices.
         """
         if self.busy:
+            self.pending_reload = force or bool(self.pending_reload)
             return
         self.busy = True
-        threading.Thread(target=self._load_worker, args=(force,), daemon=True).start()
+        settings = dict(self.settings)
+        threading.Thread(
+            target=self._load_worker, args=(force, settings), daemon=True
+        ).start()
 
-    def _load_worker(self, force: bool):
-        s = self.settings
+    def _load_worker(self, force: bool, s: dict):
         try:
-            self._say("Loading prices, quests and hideout from tarkov.dev...")
+            self._say("Loading prices, quests and hideout...")
             game = gamedata.GameData(s["mode"], force=force)
-            if self.index is None:
+            if self.index is None or (
+                self.loaded_source and self.loaded_source[0] != s["mode"]
+            ):
                 index = self._build_index(game)
             else:
                 index = self.index
                 index.set_prices(game.items)
-            progress = self._load_progress(s["tracker_token"])
+            progress = self._load_progress(s["tracker_token"], s["mode"])
             adv = advisor.Advisor(game, progress, s)
-            self.events.put(("loaded", game, index, progress, adv))
+            self.events.put(
+                ("loaded", game, index, progress, adv, (s["mode"], s["tracker_token"]))
+            )
         except Exception as e:
             log.exception("Loading failed")
             self.events.put(("error", f"Loading failed: {e}"))
@@ -190,13 +201,13 @@ class App:
         vision.load_reader()
         return index
 
-    def _load_progress(self, token: str) -> dict | None:
+    def _load_progress(self, token: str, mode: str) -> dict | None:
         """TarkovTracker progress, or None to count every quest as open."""
         if not token:
             return None
         self._say("Loading your TarkovTracker progress...")
         try:
-            return tracker.fetch_progress(token)
+            return tracker.fetch_progress(token, mode)
         except Exception as e:
             log.exception("TarkovTracker failed")
             self._say(f"TarkovTracker failed ({e}); using all quests.")
@@ -219,6 +230,12 @@ class App:
     def scan(self):
         if not self.advisor or self.busy:
             self.status.set("Still loading, try again in a moment.")
+            return
+        if self.loaded_source != (
+            self.settings["mode"],
+            self.settings["tracker_token"],
+        ):
+            self.status.set("Current mode or token failed to load; refresh to retry.")
             return
         self.busy = True
         self.overlay.hide()
@@ -331,15 +348,31 @@ class App:
             self.busy = False
             self.status.set(args[0])
         elif kind == "loaded":
-            self.game, self.index, self.progress, self.advisor = args
             self.busy = False
-            who = " with your TarkovTracker progress" if self.progress else ""
-            self.status.set(
-                f"Ready{who}. Open your stash and press {self.settings['hotkey']}."
-            )
+            if self.pending_reload is None:
+                (
+                    self.game,
+                    self.index,
+                    self.progress,
+                    self.advisor,
+                    self.loaded_source,
+                ) = args
+                if self.progress:
+                    who = " with your TarkovTracker progress"
+                elif self.settings["tracker_token"]:
+                    who = "; TarkovTracker unavailable or token mode mismatch, using all quests"
+                else:
+                    who = ""
+                self.status.set(
+                    f"Ready{who}. Open your stash and press {self.settings['hotkey']}."
+                )
         elif kind == "scanned":
             self.busy = False
-            self._show_scan(*args)
+            if self.loaded_source == (
+                self.settings["mode"],
+                self.settings["tracker_token"],
+            ):
+                self._show_scan(*args)
         elif kind == "hotkey":
             self.on_hotkey()
         elif kind == "update_found":
@@ -351,6 +384,10 @@ class App:
         elif kind == "update_failed":
             self.update_button.state(["!disabled"])
             self.status.set(args[0])
+        if not self.busy and self.pending_reload is not None:
+            force = self.pending_reload
+            self.pending_reload = None
+            self._load(force)
 
 
 def selftest() -> bool:

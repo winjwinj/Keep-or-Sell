@@ -174,6 +174,13 @@ class Advise(unittest.TestCase):
         out = self.adv.advise([("bolts", False), ("bolts", None)])
         self.assertEqual([a.action for a in out], ["FLEA", "KEEP"])
 
+    def test_requires_fir_only_for_copies_allocated_to_a_fir_need(self):
+        out = self.adv.advise(
+            [("bolts", False), ("bolts", None), ("bolts", True), ("ledx", True)]
+        )
+        self.assertEqual([a.action for a in out], ["FLEA", "KEEP", "FLEA", "KEEP"])
+        self.assertEqual([a.requires_fir for a in out], [False, True, False, False])
+
     def test_flea_needs_to_beat_trader_by_the_margin(self):
         a = self.adv.advise([("nuts", None)])[0]
         self.assertEqual(a.action, "TRADER")  # flea net < 4000 + 5000

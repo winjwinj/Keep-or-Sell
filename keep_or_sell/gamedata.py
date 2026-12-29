@@ -1,8 +1,9 @@
 """Items, prices, traders, quests and hideout from tarkov.dev.
 
 Uses the same static JSON API as RatScanner. Every file is cached on disk
-and refetched once it is older than its time to live; when tarkov.dev can't
-be reached, the last copy is used, however old.
+and refetched once it is older than its time to live; when a source can't
+be reached, the last copy is used, however old. Historical quest flags come
+from blended-tarky-api.
 """
 
 import json
@@ -16,6 +17,7 @@ from .net import HEADERS, get_json
 from .storage import data_dir
 
 API = "https://json.tarkov.dev"
+QUEST_FLAGS_URL = "https://szepiz.github.io/tarkov-quest-data/api/quests.json"
 PRICES_TTL = 15 * 60  # flea prices move all day
 TASKS_TTL = 6 * 3600
 TRADERS_TTL = 24 * 3600
@@ -49,17 +51,62 @@ def _cached(name: str, url: str, ttl: float) -> dict:
 
 
 def _endpoint(mode: str, name: str, ttl: float) -> tuple[dict, dict]:
-    """(data, English translations) of one endpoint for PvP or PvE."""
+    """(data, English translations) of one endpoint for the selected mode."""
     data = _cached(f"{mode}_{name}", f"{API}/{mode}/{name}", ttl)["data"]
     english = _cached(f"{mode}_{name}_en", f"{API}/{mode}/{name}_en", ttl)["data"]
     return data, english
 
 
+def _removed_quest_ids(data: dict) -> set[str]:
+    """Quest IDs marked historical by the blended dataset."""
+    quests = data.get("quests")
+    if data.get("schemaVersion") != 2 or not isinstance(quests, list) or not quests:
+        raise ValueError("Invalid blended quest data")
+    removed = set()
+    for quest in quests:
+        if (
+            not isinstance(quest, dict)
+            or not isinstance(quest.get("id"), str)
+            or not quest["id"]
+            or not isinstance(quest.get("removedFromGame", False), bool)
+        ):
+            raise ValueError("Invalid blended quest record")
+        if quest.get("removedFromGame", False):
+            removed.add(quest["id"])
+    return removed
+
+
+def _seasonal_flea_prices(items: dict, flea: dict, data: dict):
+    """Convert currency-specific seasonal flea prices to rouble equivalents."""
+    currencies = data["currencies"]
+    prices = data["prices"]
+    allowed = flea.get("allowedCurrencies") or list(currencies)
+    rates = {"RUB": 1}
+    for currency in allowed:
+        if currency == "RUB":
+            continue
+        currency_item = items.get(currencies.get(currency), {})
+        rate = currency_item.get("basePrice")
+        if not isinstance(rate, (int, float)) or rate <= 0:
+            raise ValueError(f"No rouble exchange rate for {currency}")
+        rates[currency] = rate
+
+    for item_id, item in items.items():
+        quotes = prices.get(item_id, {})
+        for field in ("lastLowPrice", "avg24hPrice"):
+            amounts = [
+                round(quote[field] * rates[currency])
+                for currency, quote in quotes.items()
+                if currency in allowed and quote.get(field) and quote[field] > 0
+            ]
+            item[field] = min(amounts) if amounts else None
+
+
 class GameData:
     """Everything the advice needs, with English names filled in.
 
-    mode is "regular" (PvP) or "pve"; the two have separate prices and
-    progression. force skips the price cache.
+    mode is "regular" (PvP), "pve", or "pvp-season". Each has separate
+    prices and progression. force skips the price cache.
     """
 
     def __init__(self, mode: str = "regular", force: bool = False):
@@ -69,6 +116,11 @@ class GameData:
         for i in self.items.values():
             i["name"] = en.get(f"{i['id']} Name", i["name"])
             i["shortName"] = en.get(f"{i['id']} ShortName", i["shortName"])
+        if mode == "pvp-season":
+            price_data = _cached(
+                f"{mode}_prices", f"{API}/{mode}/prices", 0 if force else PRICES_TTL
+            )["data"]
+            _seasonal_flea_prices(self.items, self.flea, price_data)
 
         traders, en = _endpoint(mode, "traders", TRADERS_TTL)
         self.traders: dict[str, str] = {
@@ -76,7 +128,10 @@ class GameData:
         }
 
         tasks, en = _endpoint(mode, "tasks", TASKS_TTL)
-        self.tasks: dict[str, dict] = tasks["tasks"]
+        removed = _removed_quest_ids(_cached("quest_flags", QUEST_FLAGS_URL, TASKS_TTL))
+        self.tasks: dict[str, dict] = {
+            tid: task for tid, task in tasks["tasks"].items() if tid not in removed
+        }
         for t in self.tasks.values():
             t["name"] = en.get(t["name"], t["name"])
 

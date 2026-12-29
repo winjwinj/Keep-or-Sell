@@ -19,7 +19,7 @@ import requests
 from . import __version__
 from .net import HEADERS, get_json
 
-LATEST = "https://api.github.com/repos/ErlandssonA/Keep-or-Sell/releases/latest"
+LATEST = "https://api.github.com/repos/winjwinj/Keep-or-Sell/releases/latest"
 ASSET = "KeepOrSell-windows.zip"
 EXE = "KeepOrSell.exe"
 log = logging.getLogger(__name__)

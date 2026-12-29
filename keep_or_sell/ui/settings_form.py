@@ -8,7 +8,7 @@ from ..win32 import parse_hotkey
 
 # Keep ammo choices, as stored in the settings -> as shown (see advisor.ammo)
 AMMO_LABELS = {"best": "Best", "good": "Good", "most": "Most", "off": "Off"}
-MODE_LABELS = {"regular": "PvP", "pve": "PvE"}
+MODE_LABELS = {"regular": "PvP", "pve": "PvE", "pvp-season": "PvP Seasonal"}
 
 
 class SettingsForm(ttk.Frame):
@@ -32,7 +32,7 @@ class SettingsForm(ttk.Frame):
             return ttk.Spinbox(self, from_=1, to=MAX_LEVEL, textvariable=var, width=4)
 
         self._field(
-            0, 0, "Mode", readonly_choice(self.mode, list(MODE_LABELS.values()), 5)
+            0, 0, "Mode", readonly_choice(self.mode, list(MODE_LABELS.values()), 12)
         )
         self._field(
             0,

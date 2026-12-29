@@ -15,6 +15,23 @@ def make_app(d: Path, version: str):
 
 
 class UpdateTest(unittest.TestCase):
+    def test_check_uses_fork_releases(self):
+        asset = {"name": update.ASSET}
+        with (
+            mock.patch.object(update.sys, "frozen", True, create=True),
+            mock.patch.object(update, "__version__", "0.3.0"),
+            mock.patch.object(
+                update,
+                "get_json",
+                return_value={"tag_name": "v0.3.1", "assets": [asset]},
+            ) as get_json,
+        ):
+            self.assertEqual(update.check(), ("v0.3.1", asset))
+        get_json.assert_called_once_with(
+            "https://api.github.com/repos/winjwinj/Keep-or-Sell/releases/latest",
+            timeout=15,
+        )
+
     def test_version_order(self):
         self.assertGreater(update._ver("v0.2.10"), update._ver("0.2.9"))
         self.assertEqual(update._ver("v0.3.0"), update._ver("0.3.0"))

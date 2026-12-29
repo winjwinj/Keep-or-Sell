@@ -3,8 +3,8 @@
 Press one key and see, for every item in your Escape from Tarkov stash, what to
 keep and where to sell the rest.
 
-[![Latest release](https://img.shields.io/github/v/release/ErlandssonA/Keep-or-Sell)](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest)
-[![CI](https://github.com/ErlandssonA/Keep-or-Sell/actions/workflows/ci.yml/badge.svg)](https://github.com/ErlandssonA/Keep-or-Sell/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/winjwinj/Keep-or-Sell)](https://github.com/winjwinj/Keep-or-Sell/releases/latest)
+[![CI](https://github.com/winjwinj/Keep-or-Sell/actions/workflows/ci.yml/badge.svg)](https://github.com/winjwinj/Keep-or-Sell/actions/workflows/ci.yml)
 
 - **Keep**: a quest or hideout upgrade still needs it (which one, how many,
   found in raid or not), it is good ammo for its caliber, or it is worth
@@ -15,7 +15,8 @@ keep and where to sell the rest.
 Every item on screen is marked at once, as a click-through overlay on top of
 the game, plus a sortable list with totals per trader. It knows which quests you
 finished through [TarkovTracker](https://tarkovtracker.org), and uses live
-prices from [tarkov.dev](https://tarkov.dev). PvP and PvE are both supported.
+prices from [tarkov.dev](https://tarkov.dev). PvP, PvE and PvP Seasonal are
+supported.
 
 It only looks at your screen. It never touches the game: see
 [Is it safe?](#is-it-safe) before you use it.
@@ -27,7 +28,7 @@ It only looks at your screen. It never touches the game: see
 ## Download
 
 1. Download `KeepOrSell-windows.zip` from the
-   [latest release](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest).
+   [latest release](https://github.com/winjwinj/Keep-or-Sell/releases/latest).
 2. Extract it to a folder that stays put (for example
    `C:\Games\KeepOrSell`) and run `KeepOrSell.exe`. The exe is not
    code-signed, so Windows SmartScreen may warn about an unknown publisher.
@@ -44,16 +45,16 @@ shows up at the top right. Click it and the app downloads the new version,
 checks it against the SHA-256 GitHub lists for the release, replaces itself
 in the same folder and restarts. Your settings, token and learned icons are
 kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder.
-Versions before v0.2.4 have no updater, so update those by hand once.
+Upstream builds check upstream releases; install this fork manually to switch.
 
 ### Check the download
 
 Every release is built by
-[GitHub Actions](https://github.com/ErlandssonA/Keep-or-Sell/actions) straight
+[GitHub Actions](https://github.com/winjwinj/Keep-or-Sell/actions) straight
 from the tagged code in this repository, with nothing added by hand. To check
 that your zip is the file GitHub Actions built:
 
-1. On the [release page](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest),
+1. On the [release page](https://github.com/winjwinj/Keep-or-Sell/releases/latest),
    find the SHA-256 shown next to `KeepOrSell-windows.zip`.
 2. In PowerShell, in the folder with the zip, run
    `Get-FileHash KeepOrSell-windows.zip`.
@@ -94,6 +95,7 @@ first start.)
    - **green**: sell to the trader shown
    - **blue**: sell on the flea market
    - **gray**: nobody buys it
+   - **red**: keep for a need that requires found in raid
 2. Press **F8** again to hide the overlay. Scroll the stash and repeat.
 3. When you sell, scan the trader's **Sell** screen the same way. Trader screens
    show prices instead of item names, so scan the Character screen once first:
@@ -101,8 +103,14 @@ first start.)
    from then on.
 
 The app window lists the same items grouped, with the value of each, the total,
-value per slot and what needs them. The line above the list shows how much you
-get per trader.
+value per slot and what needs them. The Needs FIR column says Yes only for
+items being kept for a found-in-raid requirement, not merely items detected
+as found in raid; items being sold always say No.
+Overlay labels are shortened to fit inside each item; the list shows the full
+details. The line above the list shows how much you get per trader. Click a column
+heading to sort the list; click it again
+to reverse the order. By default, items are grouped by action and sorted by name.
+The selected sort stays in effect for later scans.
 
 <p align="center">
   <img src="docs/app.png" width="720" alt="The app window: settings, totals per trader and the item list">
@@ -112,31 +120,39 @@ get per trader.
 
 | Setting | What it does |
 | --- | --- |
-| **Mode** | PvP or PvE prices and quests. Pick the mode you play. |
-| **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
+| **Mode** | PvP, PvE or PvP Seasonal prices and quests. Pick the mode you play. |
+| **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every non-removed quest and hideout level counts as open. |
 | **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. |
-| **Level** | Your level when no token is set. Flea unlocks at 15. |
+| **Level** | Your level when no token is set. The flea unlock level depends on the mode. |
 | **Keep ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
 | **Flea only if it pays ₽ more** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
 | **Keep for quests up to level** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
 
 To get a token, sign in on [tarkovtracker.org](https://tarkovtracker.org), open
-Settings and create a token that can read your progress. TarkovTracker keeps PvP
-and PvE apart, so use the token for the mode you play. Prices refresh every 15
-minutes, or with **Refresh prices**.
+Settings and create a token that can read your progress. TarkovTracker keeps
+each mode apart, so use a token for the mode you play; mismatched tokens are
+not used. Prices refresh every 15 minutes, or with **Refresh prices**.
 
 ## How it decides
 
 - **Quests and hideout**: hand-over and plant objectives from tarkov.dev, minus
-  what TarkovTracker says you already did. Each copy on screen fills one open
-  need: if a quest needs 2 and you have 3, the third is marked to sell.
+  quests flagged as removed by [blended-tarky-api](https://github.com/szepiz/tarkov-quest-data)
+  and what TarkovTracker says you already did. The removal flags are based on
+  wiki historical-content notices and can be stale. Each copy on screen fills
+  one open need: if a quest needs 2 and you have 3, the third is marked to sell.
   "Hand over any one of these 10 items" objectives never block a sale.
+  Quest data and removal flags refresh after six hours; if a source is offline,
+  its last cached copy is used. The removal flags must be downloaded once
+  before they can be used offline.
 - **Found in raid**: the app looks for the game's FIR checkmark. A copy that is
   clearly not FIR is not kept for a need that requires FIR. When unsure, it
   keeps the item.
 - **Flea value**: lowest current listing minus the listing fee (tarkov.dev's
-  fee formula). Flea-banned items never go to the flea.
-- **Flea level**: the flea unlocks at level 15, and many items need a higher
+  fee formula). Seasonal prices use the seasonal market and are converted from
+  their listed currency to roubles using tarkov.dev's currency values. A missing
+  seasonal price is not replaced with a regular PvP price. Seasonal data can
+  be sparse or stale. Flea-banned items never go to the flea.
+- **Flea level**: the flea unlock level comes from the selected mode, and many items need a higher
   level (20, 25, 30, 35 or 40). If you are at most 3 levels away and the flea
   then pays more than the best trader by the **Flea only if it pays ₽ more**
   amount for every level still to go (5k for 1 level, 10k for 2, 15k for 3 by
@@ -204,8 +220,9 @@ one. Use it at your own risk.
 - Registers the hotkey with the standard Windows `RegisterHotKey` call, like
   Discord, OBS or ShareX. It does not hook or log your keyboard.
 - Draws its own separate, transparent, click-through window on top of the game.
-- Downloads public data from `json.tarkov.dev` and, if you set a token, reads
-  your progress from `api.tarkovtracker.org`. Nothing else is sent anywhere.
+- Downloads public data from `json.tarkov.dev` and
+  `szepiz.github.io/tarkov-quest-data`, and, if you set a token, reads your
+  progress from `api.tarkovtracker.org`.
 
 ### What it never does
 
@@ -269,8 +286,8 @@ it sends nothing about you. There is no telemetry.
    left and the stack size at its bottom right. Price divided by stack size is
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
    and the icon decides between them.
-8. Prices, quests and hideout data come from the tarkov.dev JSON API, progress
-   from the TarkovTracker API.
+8. Prices, quests and hideout data come from the tarkov.dev JSON API. Historical
+   quest flags come from blended-tarky-api, and progress from TarkovTracker.
 
 ## Run from source
 
@@ -279,8 +296,8 @@ On Windows, install Python 3.11 or newer and double-click `run.bat`, or run
 
 To run the exact code of a release, use its tag: download **Source code
 (zip)** from that release's page, or run
-`git clone --branch v0.2.6 https://github.com/ErlandssonA/Keep-or-Sell.git`
-(replace `v0.2.6` with the release you want).
+`git clone --branch v0.3.0 https://github.com/winjwinj/Keep-or-Sell.git`
+(replace `v0.3.0` with the release you want).
 
 Where things live in `keep_or_sell/`:
 
@@ -306,9 +323,9 @@ it.
 ## Bugs and ideas
 
 Found a bug, a wrong mark or a crash, or have an idea? Please
-[open an issue](https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose)
+[open an issue](https://github.com/winjwinj/Keep-or-Sell/issues/new/choose)
 and pick **Bug report** or **Feature request**. Check the
-[open issues](https://github.com/ErlandssonA/Keep-or-Sell/issues) first, in
+[open issues](https://github.com/winjwinj/Keep-or-Sell/issues) first, in
 case someone already reported it.
 
 Found a security problem? Please report it privately instead, as
@@ -319,6 +336,10 @@ Found a security problem? Please report it privately instead, as
 - Inspired by [RatScanner](https://github.com/RatScanner/RatScanner); the item
   background colors follow [RatStash](https://github.com/RatScanner/RatStash).
 - Item data, prices and icons: [tarkov.dev](https://tarkov.dev).
+- Historical quest flags: [blended-tarky-api](https://github.com/szepiz/tarkov-quest-data),
+  based on the [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com)
+  contributors' work, licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+  The app uses the removal flags to filter tarkov.dev's quest list.
 - Quest and hideout progress: [TarkovTracker](https://tarkovtracker.org).
 - Offline text reading: [RapidOCR](https://github.com/RapidAI/RapidOCR).
 

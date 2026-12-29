@@ -1,5 +1,4 @@
-"""HTTP for the three services the app talks to: tarkov.dev,
-TarkovTracker and GitHub Releases."""
+"""HTTP for the app's public data sources, TarkovTracker and GitHub Releases."""
 
 import requests
 

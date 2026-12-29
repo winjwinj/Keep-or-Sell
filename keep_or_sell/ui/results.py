@@ -9,6 +9,7 @@ from .theme import ACTION_COLORS
 # (column, heading, width); the item name is the tree column "#0"
 COLUMNS = [
     ("qty", "Qty", 40),
+    ("fir", "Needs FIR", 85),
     ("action", "Do", 60),
     ("where", "Sell to", 90),
     ("each", "₽ each", 75),
@@ -18,13 +19,14 @@ COLUMNS = [
 ]
 NUMERIC = {"qty", "each", "total", "slot"}
 ACTION_ORDER = [Action.KEEP, Action.FLEA, Action.TRADER, Action.NONE, Action.MONEY]
-FIR_SUFFIX = {True: "  (FIR)", False: "  (not FIR)", None: ""}
 
 
 class Results:
-    """One row per item, action and FIR state, with copies counted in Qty."""
+    """One row per item, action and FIR requirement, with copies counted in Qty."""
 
     def __init__(self, root: tk.Misc):
+        self.sort_column: str | None = None
+        self.sort_descending = False
         self.totals = tk.StringVar()
         ttk.Label(
             root, textvariable=self.totals, style="Total.TLabel", padding=(12, 8)
@@ -34,11 +36,15 @@ class Results:
         self.table = ttk.Treeview(
             frame, columns=[c for c, _, _ in COLUMNS], show="tree headings"
         )
-        self.table.heading("#0", text="Item", anchor="w")
+        self.table.heading(
+            "#0", text="Item", anchor="w", command=lambda: self._sort_by("#0")
+        )
         self.table.column("#0", width=250)
         for col, heading, width in COLUMNS:
             anchor = "e" if col in NUMERIC else "w"
-            self.table.heading(col, text=heading, anchor=anchor)
+            self.table.heading(
+                col, text=heading, anchor=anchor, command=lambda c=col: self._sort_by(c)
+            )
             self.table.column(col, width=width, anchor=anchor, stretch=col == "needs")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.table.yview)
         self.table.configure(yscrollcommand=scrollbar.set)
@@ -49,18 +55,51 @@ class Results:
 
     def show(self, advice: list[Advice]):
         self._fill_table(advice)
+        self._apply_sort()
         self._sum_up(advice)
 
+    def _sort_by(self, column: str):
+        self.sort_descending = (
+            not self.sort_descending if self.sort_column == column else False
+        )
+        self.sort_column = column
+        self._apply_sort()
+        for col, heading in [("#0", "Item"), *((c, h) for c, h, _ in COLUMNS)]:
+            indicator = (
+                (" ↓" if self.sort_descending else " ↑") if col == column else ""
+            )
+            self.table.heading(col, text=heading + indicator)
+
+    def _apply_sort(self):
+        column = self.sort_column
+        if column is None:
+            return
+        table = self.table
+
+        def key(item):
+            value = (
+                table.item(item, "text") if column == "#0" else table.set(item, column)
+            )
+            return (
+                int(value.replace(" ", "")) if column in NUMERIC else value.casefold()
+            )
+
+        for index, item in enumerate(
+            sorted(table.get_children(), key=key, reverse=self.sort_descending)
+        ):
+            table.move(item, "", index)
+
     def _fill_table(self, advice: list[Advice]):
-        """Keeps first, then sales, most valuable first."""
+        """Group by action priority, then sort items by name."""
         t = self.table
         t.delete(*t.get_children())
         groups: dict[tuple, list[Advice]] = {}
         for a in advice:
-            groups.setdefault((a.item_id, a.action, a.fir), []).append(a)
+            needs_fir = a.action == Action.KEEP and a.requires_fir
+            groups.setdefault((a.item_id, a.action, needs_fir), []).append(a)
         rank = {action: i for i, action in enumerate(ACTION_ORDER)}
         for group in sorted(
-            groups.values(), key=lambda g: (rank[g[0].action], -g[0].price * len(g))
+            groups.values(), key=lambda g: (rank[g[0].action], g[0].name.casefold())
         ):
             a, qty = group[0], len(group)
             selling = a.action in (Action.FLEA, Action.TRADER)
@@ -68,9 +107,10 @@ class Results:
             t.insert(
                 "",
                 "end",
-                text=a.name + FIR_SUFFIX[a.fir],
+                text=a.name,
                 values=(
                     qty,
+                    "Yes" if a.action == Action.KEEP and a.requires_fir else "No",
                     a.action.title(),
                     a.where if selling else "",
                     rub(a.price),
